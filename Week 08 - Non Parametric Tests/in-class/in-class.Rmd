@@ -1,0 +1,128 @@
+---
+title: "in-class"
+author: "V. Markos"
+date: "2026-12-01"
+output: html_document
+---
+
+# Checking for Normality
+
+Let us load for a moment the ess_pol dataset we have worked with so far:
+
+```{r}
+ess_pol <- read.csv('ess_pol_clean.csv', sep = ',')
+head(ess_pol)
+```
+
+Let us now plot a list of all the values in nwspol:
+
+```{r}
+hist(
+  ess_pol$ess_data.nwspol, breaks = seq(0, 1500, 15),
+  ylab = 'Frequency',
+  xlab = 'Minutes spent daily on politics related news',
+  main = 'Politics news Attendance per day in ESS'
+)
+```
+
+Our data points do no seem normal and we would not expect them to be, since they are inherently non-negative (time). The next step is to standardise them:
+
+```{r}
+nwspol <- ess_pol$ess_data.nwspol
+standardise <- function(obs, breaks = NULL) {
+  obs_std <- (obs - mean(obs)) / sd(obs)
+  if (length(breaks)) {
+    hist(obs_std, breaks = breaks)
+  } else {
+    hist(obs_std)
+  }
+}
+standardise(nwspol, breaks = seq(-1, 9, 0.25))
+```
+Things look more normal now, so we might also consider excluding extreme values before we normalise:
+
+```{r}
+# Exclude anything beyond 4 hours == 480 minutes.
+nwspol_clean <- nwspol[nwspol <= 480]
+standardise(nwspol_clean, breaks = seq(-1.5, 7.5, 0.25))
+```
+
+So, the picture is a bit more normal, but we cannot make any rigidi conclusion just by the plot.
+
+To get a final verdict, we can use the Shapiro test:
+
+```{r}
+shapiro.test(sample(nwspol, 5000))
+```
+Since in all cases we get low -values, there is a high chance that the data are not normally distributed.
+
+Maybe, a quicker visual way would e:
+
+```{r}
+qqnorm(nwspol)
+qqline(nwspol, col = 'red')
+```
+
+Since this looks like a snake and not a straight line scattered around the red theoretical line, our data are (again) not normal.
+
+
+# Wilcoxon Test Example
+
+The slides' data:
+
+```{r}
+data_points <- c(0.6, 0.65, 0.58, 0.73, 0.71, 0.69, 0.63, 0.54, 0.70, 0.68, 0.74, 0.77, 0.73, 0.73, 0.74, 0.76)
+m <- 0.64
+```
+
+Then, we subtract the median:
+
+```{r}
+data_m <- data_points - m
+sort(data_m)
+```
+
+We count how many values we have:
+
+```{r}
+length(data_m)
+```
+
+We join now our data into a data frame as follows:
+
+```{r}
+median_df <- data.frame(sort(data_m), sort(data_points))
+colnames(median_df) <- c('Sorted.Differences', 'Sorted.Data')
+median_df$Abs.Diff <- abs(median_df$Sorted.Differences)
+str(median_df)
+```
+
+We now try to order things based on absolute differences:
+
+```{r}
+sorted_df <- sort_by.data.frame(median_df, median_df$Abs.Diff)
+```
+
+We now append a column like the following:
+
+```{r}
+sorted_df$Ranks <- 1:length(sorted_df$Abs.Diff)
+sorted_df
+```
+
+Now, we can compute both $T_+$ and $T_-$ as follows:
+
+```{r}
+t_plus <- sum(sorted_df[sorted_df$Sorted.Data > m, ]$Ranks)
+t_minus <- sum(sorted_df[sorted_df$Sorted.Data < m, ]$Ranks)
+t <- min(t_plus, t_minus)
+t
+```
+Here, judging from an online test table, we see we fall in a significance level between 0.01 and 0.025.
+
+Just to verify:
+
+```{r}
+wilcox.test(data_points, m = 0.64)
+```
+Close enough to our estimation.
