@@ -1,0 +1,1 @@
+above_ground\(Height.Feet <- as.numeric(above_ground\)Above.Ground.Sighter.Measurement)
