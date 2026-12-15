@@ -64,18 +64,32 @@ Before comparing squirrel heights above ground (`above_ground$Height.Feet`) acro
 
 ```{r}
 # 1. Plot a histogram of Height.Feet
-# YOUR CODE HERE
+# range(above_ground$Height.Feet)
+hist(
+  above_ground$Height.Feet,
+  xlab = 'Distance from Ground (feet)',
+  main = 'Distance from Ground Distribution',
+  breaks = seq(0, 180, 10),
+  col = 'steelblue',
+  border = 0
+)
+grid()
 
 # 2. Plot qqnorm() and add a red theoretical line with qqline(..., col = "red")
-# YOUR CODE HERE
+qqnorm(above_ground$Height.Feet)
+qqline(above_ground$Height.Feet, col = 'red', lwd = 2)
 
 # 3. Run shapiro.test() on Height.Feet
-# YOUR CODE HERE
+shapiro.test(above_ground$Height.Feet)
 ```
 
 **Question 2.1:** Based on your plots and the Shapiro-Wilk $p$-value, is `Height.Feet` normally distributed? What does this imply for choosing between parametric and non-parametric tests in Part 3?
 
-> *Write your answer here...*
+> Based on the above results, we deduce that our data is not normally distributed since:
+>
+> * The histogram is positively skewed, which hints towards an abnormal distribution. *This is also visible from the median-mean discrepancy, where the median (10.0) is way less than the mean (15.21), meaning positive skewness.*
+> * The Q-Q plot has a clear U shape, not fitting the Q-Q line, so, again, most probably, an abnormal distribution.
+> * Shapiro test yields a p-value around 2.2e-16, so with a high confidence we can reject the null hypothesis of normality.
 
 
 
@@ -90,15 +104,39 @@ Park researchers want to know whether squirrels spotted above ground climb to di
 
 ```{r}
 # 1. Boxplot of Height.Feet across Shift (AM vs PM)
-# YOUR CODE HERE
+boxplot(
+  Height.Feet ~ Shift,
+  data = above_ground,
+  xlab = 'Shift',
+  ylab = 'Observation Height (Ft)',
+  main = 'Squirrel observation height vs Shift',
+  col = c('steelblue', 'coral')
+)
+
+# Given that the initial boxplot is a bit too squeezed, we have a few options, like, excluding outliers or, typically better, just using a logarithmic scale on height, so that things fit better.
+# Maths addendum: Log gets negative values below 1, so we can just exclude those temporarily or shift them by 1.
+
+boxplot(
+  1 + Height.Feet ~ Shift,
+  data = above_ground,
+  xlab = 'Shift',
+  ylab = 'Observation Height (Ft)',
+  main = 'Squirrel observation height vs Shift',
+  col = c('steelblue', 'coral'),
+  log = 'y'
+)
 
 # 2. Run the appropriate two-sample test
-# YOUR CODE HERE
+am_shift <- above_ground[above_ground$Shift == 'AM', ]
+pm_shift <- above_ground[above_ground$Shift == 'PM', ]
+wilcox.test(am_shift$Height.Feet, pm_shift$Height.Feet)
 ```
+
+> In the above two boxplots we should bear in mind that, while the logarithmic ones look quite alike, any difference is in **orders of magnitude**, so, there is a change that the taller staple bar we see, is actually much taller than its visible footprint.
 
 **Question 3A:** Which test did you choose and why? At $\alpha = 0.05$, is there a statistically significant difference in above-ground height between AM and PM shifts?
 
-> *Write your answer here...*
+> Given the non-normality of our data, we chose the Wilcoxon test, which is a non-parametric test for roughly the same cases as the t-test. Given a p-value of 0.2019, we do not reject the null hypothesis of the test, which is that the two samples come from / have the same mean. So, in general, the two samples are similar (up to comparing means). In other words, there is no statistically significant difference between the two shifts and mean squirrel observation height.
 
 
 
@@ -115,16 +153,47 @@ Next, researchers want to test whether above-ground height (`Height.Feet`) diffe
 above_clean <- above_ground[!is.na(above_ground$Primary.Fur.Color), ]
 
 # 1. Boxplot of Height.Feet across Primary.Fur.Color
-# YOUR CODE HERE
+boxplot(
+  Height.Feet ~ Primary.Fur.Color,
+  data = above_clean,
+  xlab = 'Primary Fur color',
+  ylab = 'Observation Height (Ft)',
+  main = 'Observation height vs Primary Fur Color',
+  col = c('white', 'brown', 'gray')
+)
+
+boxplot(
+  1 +Height.Feet ~ Primary.Fur.Color,
+  data = above_clean,
+  xlab = 'Primary Fur color',
+  ylab = 'Observation Height (Ft)',
+  main = 'Logarithmic Observation height vs Primary Fur Color',
+  col = c('white', 'brown', 'gray'),
+  log ='y'
+)
 
 # 2. Run the appropriate test for 3+ independent groups
-# YOUR CODE HERE
+kruskal.test(above_clean$Height.Feet ~ above_clean$Primary.Fur.Color, data = above_clean)
 ```
 
 **Question 3B:** Which test did you select (One-Way ANOVA or Kruskal-Wallis) and why? What do you conclude from the $p$-value?
 
-> *Write your answer here...*
+> Given the above data, at a statistical significance level of 0.005229, we have at least one pair of the three primary fur colors being different enough with respect to its height distribution. We, however, observed above that there are quite different numbers of each squirrel kind / colour, so this difference might also be attributed to difference in group size.
 
+
+Maybe, we would also be interested in testing each pair of fur colour separately, so as to spot the potentially different pair of fur colours:
+
+
+```{r}
+black <- above_clean[above_clean$Primary.Fur.Color == 'Black', ]
+cinnamon <- above_clean[above_clean$Primary.Fur.Color == 'Cinnamon', ]
+gray <- above_clean[above_clean$Primary.Fur.Color == 'Gray', ]
+
+wilcox.test(black$Height.Feet, cinnamon$Height.Feet)
+wilcox.test(black$Height.Feet, gray$Height.Feet)
+wilcox.test(gray$Height.Feet, cinnamon$Height.Feet)
+```
+Judging from the above, the most differently located (medians) squirrel colour groups are those of cinnamon and gray colour (at 0.001461 level of statistical significance).
 
 
 ### Activity 3C: One-Sample Test Against a Benchmark
@@ -134,12 +203,12 @@ A wildlife guide claims that when squirrels are spotted above ground in urban pa
 
 ```{r}
 # Run one-sample Wilcoxon signed-rank test against mu = 12
-# YOUR CODE HERE
+wilcox.test(above_ground$Height.Feet, mu = 12)
 ```
 
 **Question 3C:** Do you reject or fail to reject the claim that the median height is 12 feet at $\alpha = 0.05$?
 
-> *Write your answer here...*
+> Since, $p<0.05$, we reject the null hypothesis at this level of statistical significance. So, squirrels at **urban parks** are not spotted above the ground with a median of 12 feet.
 
 
 
@@ -159,15 +228,23 @@ fur_loc_table <- table(squirrelsPrimary.Fur.Color, squirrelsLocation)
 fur_loc_table
 
 # 2. Plot barplot of the contingency table
-# YOUR CODE HERE
+barplot(
+  fur_loc_table,
+  main = 'Fur color cs Elevation',
+  xlab = 'Elevation',
+  ylab = 'Count',
+  col = c('black', 'sienna', 'lightgray'),
+  border = NA,
+  legend.text = c('Black', 'Cinnamon', 'Gray')
+)
 
 # 3. Run Chi-squared test of independence and check expected counts
-# YOUR CODE HERE
+chisq.test(fur_loc_table)
 ```
 
 **Question 4A:** Is there a statistically significant association between primary fur color and location (Ground Plane vs. Above Ground)?
 
-> *Write your answer here...*
+> There is no statistically significant different ($p=0.3085$) between ground plane and above the ground in terms of primary fur colour.
 
 
 
@@ -182,12 +259,19 @@ obs_fur <- table(squirrels$Primary.Fur.Color)
 obs_fur
 
 # Run Chi-squared goodness-of-fit test with expected probabilities
-# YOUR CODE HERE
+total_obs <- sum(obs_fur)
+obs_exp <- as.integer(c(0.05, 0.15, 0.80) * total_obs)
+obs_exp
+
+obs <- data.frame(obs_fur, obs_exp)
+colnames(obs) <- c('Primary.Fur.Color', 'Observed', 'Expected')
+obs
+chisq.test(obs$Observed, obs$Expected)
 ```
 
 **Question 4B:** Does the 2018 squirrel population match the historical 80/15/5 color distribution? Explain using your $\chi^2$ statistic and $p$-value.
 
-> *Write your answer here...*
+> We cannot reject the null hypothesis with the above data at a 0.1991 level of statistical significance.
 
 
 
@@ -203,17 +287,19 @@ Finally, let's examine whether spatial coordinates (`X` = Longitude, `Y` = Latit
 ```{r}
 # 1. Compute correlation matrix for numeric variables
 num_vars <- above_ground[, c("Height.Feet", "X", "Y", "Hectare.Squirrel.Number")]
-# YOUR CODE HERE: cor(...)
+cor(num_vars)
 
 # 2. Fit multilinear regression model
-# YOUR CODE HERE: mlm <- lm(...)
+mlm <- lm(Height.Feet ~ X + Y + Hectare.Squirrel.Number, data = num_vars)
 
 # 3. Inspect summary() and diagnostic plots plot()
-# YOUR CODE HERE
+summary(mlm)
+plot(mlm)
 ```
 
 **Question 5.1:** 
+
 * Look at the correlation matrix: Is there any strong correlation (multicollinearity) between `X` and `Y`? *(Hint: Central Park runs diagonally from southwest to northeast!)*
 * Look at $R^2$, the individual predictor $p$-values, and the Normal Q-Q plot of residuals: Is this a useful predictive model for squirrel climbing height, or should we reject it just like our weak ESS regression model?
 
-> *Write your answer here...*
+> As for the observed correlation between `X` and `Y`, we should expect it, given the shape of the NY central park. As for the model, it is useless, which is indicated by high p-values, and also expected, given that there is no actual correlation between predictors and Height.
