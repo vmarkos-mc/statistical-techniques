@@ -1,0 +1,190 @@
+---
+title: "In class Notes, Week 09"
+author: "V. Markos"
+date: "2026-12-08"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    toc_depth: 2
+    style: flatly
+---
+
+# Cola Beverage Investigation
+
+```{r}
+caffeine <- c(0.60, 0.65, 0.73, 0.58, 0.71, 0.69, 0.63, 0.54, 0.70, 0.68, 0.94, 0.77, 0.73, 0.73, 0.74, 0.76)
+summary(caffeine)
+```
+
+## A First Attempt (T-test)
+
+Since we are interested into examining whether the population mean value is 
+equal to some value $\mu = 0.64$, we might attempt a T-test (since we 
+cannot know about population variance):
+
+```{r}
+t.test(caffeine, mu = 0.64)
+```
+So, in this case:
+
+* We **can** reject the null hypothesis ($\overline{X}=\mu$) with $5\%$ confidence.
+* We **can** reject the null hypothesis ($\overline{X}=\mu$) with $2.5\%$ confidence.
+* We **cannot** reject the null hypothesis ($\overline{X}=\mu$) with $1\%$ confidence.
+
+But, are we allowed to use a T-test here? I.e., are the data normally distributed?
+
+## Testing for Normality
+
+To begin with, using the summary statistics from above, we see that both mean and median values are close together, so, this hints towards a zero skewness. To verify that, we can plot a histogram:
+
+```{r}
+hist(
+  caffeine,
+  main = 'Caffeince content of a fictional cola drink',
+  xlab = 'Caffeine content'
+)
+```
+
+Again, the data do not seem to be that normally distributed, given the absence of the $[0.8, 0.9)$ class. So, we should refrain from using the T-test due to normality assumptions.
+
+## Wilcoxon Test
+
+We should prefer a non-parametric test, in this case, Wilcoxon's (see last time's notes) works well:
+
+```{r}
+wilcox.test(caffeine, mu = 0.64)
+```
+
+So, again, in this case:
+
+* We **can** reject the null hypothesis ($\overline{X}=\mu$) with $5\%$ confidence.
+* We **can** reject the null hypothesis ($\overline{X}=\mu$) with $2.5\%$ confidence.
+* We **cannot** reject the null hypothesis ($\overline{X}=\mu$) with $1\%$ confidence.
+
+
+# Model Testing
+
+Our data:
+
+```{r}
+model_1 <- c(20.6, 18.9, 18.6, 18.9, 18.8, 20.2, 21.0, 20.5, 19.8, 19.8, 19.2, 20.5)
+model_2 <- c(16.3, 18.6, 16.4, 16.5, 17.7, 21.1, 16.3, 17.8, 16.8, 15.9, 17.0, 19.1)
+```
+
+Before we run the tests we want to, we can plot the two distributions:
+
+```{r}
+hist(
+  model_1,
+  breaks = seq(15, 22, 0.5),
+  col = '#0040ea50',
+  main = 'Joint distributions of Models 1 / 2',
+  xlab = 'mpg'
+)
+hist(
+  model_2,
+  breaks = seq(15, 22, 0.5),
+  col = '#40ea0050',
+  add = TRUE
+)
+```
+
+We would expect that those two distributions are different.
+
+Now, we can run the two-sample Wilcoxon (or Mann-Whitney) test:
+
+```{r}
+wilcox.test(model_1, y = model_2)
+```
+
+So, with a good chance, those do not come from the same distribution.
+
+# Sign Test and Social Media
+
+Our data read:
+
+```{r}
+social_media <- c(
+  21.2, 18.6, 15.3, 25.5, 19.1, 24.1, 29.7, 10.6, 12.3, 27.4,
+  26.5, 22.3, 18.1,  9.9, 22.8, 23.5, 25.2, 23.7, 25.3, 27.6,
+  31.2, 24.5, 16.7, 29.1, 22.2
+)
+```
+
+## Testing for Symmetry
+
+To test for symmetry, let's compute some descriptive values:
+
+```{r}
+summary(social_media)
+```
+
+So, we see here that:
+
+```{r}
+median(social_media) - mean(social_media)
+```
+
+which is a border-line significant difference. One way to quantify this is to divide by the actual value range:
+
+```{r}
+sm_min <- min(social_media)
+sm_max <- max(social_media)
+sm_range <- sm_max - sm_min
+(median(social_media) - mean(social_media)) / sm_range
+```
+
+So, the median is off by 6.5% compared to the mean. Next, we plot the corresponding histogram:
+
+```{r}
+hist(
+  social_media,
+  main = 'Social media weekly usage by teenagers',
+  xlab = 'Hours / Week'
+)
+```
+
+As expected, since the median is larger than the mean, there is a negative skewness.
+
+> Zero skewness means that mode = median = mean. Positive skewness means that mode < median < mean and negative skewness means that mode > median > mean.
+
+So, we should stick to the median.
+
+## Hand-rolled Sign Test
+
+To implement the sign test, we first compute the counts of values in our sample that are above / below the hypothesised median, i.e., 20:
+
+```{r}
+target_median = 20
+lt_median <- length(social_media[social_media < target_median])
+gt_median <- length(social_media[social_media >= target_median])
+```
+
+Now, if $X$ is the number (count) of observations that, under the Null Hypothesis,
+are below 20, then, $X$ follows a Binomial distribution $(n,p)=(25, 0.5)$, because, for each of the sample observations, there is a 50% chance to fall below 20 under the
+Null Hypothesis. So, we can compute the probability:
+
+$$\begin{aligned}P(X\leq 8\mid H_0)&=\sum_{x=0}^8P(X=x\mid H_0)=\sum_{x=0}^8\binom{25}{x}\frac{1}{2^x}\frac{1}{2^{25-x}}=\\&=\frac{1}{2^{25}}\sum_{x=0}^8\binom{25}{x}.\end{aligned}$$
+
+We can compute this either by using a sum:
+
+```{r}
+sum(choose(25, 0:8)) / 2^25
+```
+
+Or, directly, using `pbinom`:
+
+```{r}
+pbinom(8, size = 25, prob = 0.5)
+```
+
+So, the probability that what we are observing, has actually happened under
+the null hypothesis is $5.4\%$ (roughly).
+
+Here, this is our p-value for this test, so, we should not reject at any significance
+level below $5\%$.
+
+> So, observe that, while in this case the actual sample median is 3.5 units apart
+from the claimed median, which means that 50% of the sample also does so, we cannot 
+claim with high enough confidence that the real median is not 20. So, we do not reject the null hypothesis.

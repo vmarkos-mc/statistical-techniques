@@ -1,0 +1,106 @@
+---
+title: "NYC Squirrel Dataset"
+author: "V. Markos"
+date: "2026-12-08"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    toc_depth: 2
+    style: flatly
+---
+
+# Describing our Data
+
+First, we load our data:
+
+```{r}
+squirrel <- read.csv('2018_Central_Park_Squirrel_Census_-_Squirrel_Data_20261208.csv', sep = ',', header = TRUE)
+str(squirrel)
+```
+
+To begin with, we should make sure that our data are correctly loaded, so, we are going to cast as factors, booleans etc all variables we need, *on demand*.
+
+We can get a brief summary of our data, but, before that, we should look for NAs. In this , empty strings have been used for NAs. This, is not treated as an NA by R. Indeed:
+
+```{r}
+any(colSums(is.na(squirrel)) != 0)
+```
+
+Indeed, R seems to see no NAs in our data, even if there essentially are. So, we should substitute all empty strings with NAs:
+
+```{r}
+cs <- colSums(squirrel == '')
+cs[cs > 0]
+```
+
+Of those variables, to our interest at the moment are `Age` and `Primary.Fur.Color`. Also, note that we should not remove NA for `Highlight.Fur.Color`, since it makes sense to consider squirrels with just one colour (but, it would not for squirrels with no Age or Colour, at all). So, in any case, we substitute:
+
+```{r}
+na_cols <- c('Age', 'Primary.Fur.Color', 'Highlight.Fur.Color')
+
+for (c in na_cols) {
+  squirrel <- squirrel[squirrel[, c] != '', ]
+  squirrel[, c] <- as.factor(squirrel[, c])
+}
+str(squirrel[, na_cols])
+```
+
+Now, let us also cast `Approaches` into a logical variable:
+
+```{r}
+squirrel$Approaches <- as.logical(squirrel$Approaches)
+```
+
+Now, let us explore whether (primary) fur colour affects the tendency of a squirrel to approach other people. So, let us start by a frequency table and a barplot:
+
+```{r}
+cols <- c('Primary.Fur.Color', 'Approaches')
+squirrel <- squirrel[squirrel$Primary.Fur.Color != '', ]
+color_tab <- table(squirrel[, cols])
+print(color_tab)
+```
+
+Then, for the barplot:
+
+```{r}
+barplot(log10(color_tab))
+```
+
+To begin with, we made this little `log10` trick to rescale things in a logarithmic scale, to make small values more visible. Bear in mind, that this means we put more emphasis on the order of magnitude than the actual values, and, also, that numbers on the left should be interpreted as powers of 10 and not actual frequencies any more.
+
+One reasonable hypothesis we could make here is whether the approaching vs no approaching types of squirrel have a different colour distribution. So, let us see again our table:
+
+```{r}
+color_tab
+```
+
+The idea would be to compute the relative frequencies of those columns and then compare the columns as such:
+
+```{r}
+social_squirrels <- color_tab[, 2]
+antisocial_squirrels <- color_tab[, 1]
+social_squirrels <- social_squirrels / sum(social_squirrels)
+antisocial_squirrels <- antisocial_squirrels / sum(antisocial_squirrels)
+print(social_squirrels)
+print(antisocial_squirrels)
+```
+
+So, now that we have some actual distributions at hand, we are interested into seeing whether they are the same. To do that, we can use the Mann-Whitney test (Wilcoxon variant), so:
+
+```{r}
+wilcox.test(social_squirrels, antisocial_squirrels)
+```
+
+So, more probably than not, these two distributions are not the same, albeit, quite similar (visually). But, again, there is a large difference on the initial sample sizes, so we should rely just on that.
+
+
+Another way to test distribution similarity (generic, assuming at least 5 observations for 80% of classes) is to use the Chi-squared test.
+
+```{r}
+chisq.test(color_tab)
+```
+
+The issue with Chi-squared test in this case is that, while it yields a more or less confident verdict ($p$-value around 1%), we also observe a warning about our results not being necessarily correct. This is due to having 3 (<5) social black squirrels. We also have $2\times 3=6$ different combinations, so this accounts for 1/6, i.e., 17% of our combinations, so we are border line with a Chi-square.
+
+So, in general, with a relative caution due to our data, we should *reject* the null hypothesis that those come from the same distribution at, e.g., 95% or 97.5% confidence.

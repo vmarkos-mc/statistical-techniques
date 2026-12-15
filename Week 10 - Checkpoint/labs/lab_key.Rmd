@@ -1,0 +1,219 @@
+---
+title: "Statistical Techniques: Revision Lab (NYC Squirrel Census) - Key"
+author: "Student Name"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_depth: 2
+---
+
+# Introduction & Objectives
+
+In this revision lab, you will apply the full toolkit of statistical methods covered so far—**data cleaning, normality checks, parametric vs. non-parametric tests, Chi-squared tests, and linear/multilinear regression**—to real-world ecological observations from the **2018 Central Park Squirrel Census**.
+
+For each research question below:
+1. Identify the **most appropriate statistical test** (and check its assumptions first!).
+2. Run the analysis in **Base R**.
+3. Write a concise **statistical conclusion** interpreting your test statistic, $p$-value, and practical meaning.
+
+
+
+# Part 1: Loading and Cleaning the Data
+
+First, load the local CSV dataset using `read.csv()` and inspect its structure. *(Update the filename below if your local file has a different name.)*
+
+```{r}
+# Load the dataset
+squirrels <- read.csv("2018_Central_Park_Squirrel_Census_-_Squirrel_Data_20261208.csv", sep = ",", na.strings = c("", "NA"))
+
+# Inspect structure and summary
+str(squirrels)
+summary(squirrels)
+```
+
+### Data Cleaning Step
+Just like cleaning survey codes in our previous labs, real-world field data contains missing values and mixed-type text fields:
+* `Primary.Fur.Color` has missing values (`NA`) and should be treated as a categorical `factor`.
+* `Above.Ground.Sighter.Measurement` records `"FALSE"` when a squirrel is on the ground plane, and a numeric height (in feet) when spotted above ground.
+
+Run the chunk below to prepare clean variables for our analysis:
+
+```{r}
+# Convert categorical variables to factors
+squirrelsShift <- as.factor(squirrels$Shift)
+squirrelsAge <- as.factor(squirrels$Age)
+squirrelsPrimary.Fur.Color <- as.factor(squirrels$Primary.Fur.Color)
+squirrelsLocation <- as.factor(squirrels$Location)
+
+# Create a clean numeric variable for Above-Ground Height (excluding "FALSE" ground sightings)
+above_ground <- squirrels[squirrels$Location == "Above Ground" & !is.na(squirrels$Above.Ground.Sighter.Measurement), ]
+above_ground$Height.Feet <- as.numeric(above_ground$Above.Ground.Sighter.Measurement)
+above_ground <- above_ground[!is.na(above_ground$Height.Feet), ]
+
+summary(above_ground$Height.Feet)
+```
+
+
+
+# Part 2: Checking for Normality
+
+Before comparing squirrel heights above ground (`above_ground$Height.Feet`) across groups, we must check whether `Height.Feet` follows a normal distribution.
+
+**Task 2.1:** Create a histogram, a Normal Q-Q plot (`qqnorm()` + `qqline()`), and run a Shapiro-Wilk test (`shapiro.test()`) on `above_ground$Height.Feet`.
+
+```{r}
+# 1. Plot a histogram of Height.Feet
+# YOUR CODE HERE
+
+# 2. Plot qqnorm() and add a red theoretical line with qqline(..., col = "red")
+# YOUR CODE HERE
+
+# 3. Run shapiro.test() on Height.Feet
+# YOUR CODE HERE
+```
+
+**Question 2.1:** Based on your plots and the Shapiro-Wilk $p$-value, is `Height.Feet` normally distributed? What does this imply for choosing between parametric and non-parametric tests in Part 3?
+
+> *Write your answer here...*
+
+
+
+# Part 3: Comparing Groups (Parametric vs. Non-Parametric)
+
+### Activity 3A: Two Independent Groups (AM vs. PM Shift)
+Park researchers want to know whether squirrels spotted above ground climb to different heights during the **Morning (`AM`)** shift compared to the **Afternoon (`PM`)** shift.
+
+**Task 3A:** 
+1. Visualize `Height.Feet` by `Shift` using a `boxplot()`.
+2. Choose and run the appropriate two-sample test (`t.test()` or `wilcox.test()`) based on your normality findings in Part 2.
+
+```{r}
+# 1. Boxplot of Height.Feet across Shift (AM vs PM)
+# YOUR CODE HERE
+
+# 2. Run the appropriate two-sample test
+# YOUR CODE HERE
+```
+
+**Question 3A:** Which test did you choose and why? At $\alpha = 0.05$, is there a statistically significant difference in above-ground height between AM and PM shifts?
+
+> *Write your answer here...*
+
+
+
+### Activity 3B: Three Independent Groups (Primary Fur Color)
+Next, researchers want to test whether above-ground height (`Height.Feet`) differs across the three **Primary Fur Colors** (`Gray`, `Cinnamon`, `Black`).
+
+**Task 3B:**
+1. Subset `above_ground` to remove rows where `Primary.Fur.Color` is `NA`.
+2. Plot a `boxplot()` of `Height.Feet` by `Primary.Fur.Color`.
+3. Choose and run the appropriate multi-group test (`aov()` or `kruskal.test()`).
+
+```{r}
+# Filter out missing Primary.Fur.Color
+above_clean <- above_ground[!is.na(above_ground$Primary.Fur.Color), ]
+
+# 1. Boxplot of Height.Feet across Primary.Fur.Color
+# YOUR CODE HERE
+
+# 2. Run the appropriate test for 3+ independent groups
+# YOUR CODE HERE
+```
+
+**Question 3B:** Which test did you select (One-Way ANOVA or Kruskal-Wallis) and why? What do you conclude from the $p$-value?
+
+> *Write your answer here...*
+
+
+
+### Activity 3C: One-Sample Test Against a Benchmark
+A wildlife guide claims that when squirrels are spotted above ground in urban parks, their **median height is 12 feet**.
+
+**Task 3C:** Use `wilcox.test(..., mu = 12)` on `above_ground$Height.Feet` to test whether the true median height differs from 12 feet.
+
+```{r}
+# Run one-sample Wilcoxon signed-rank test against mu = 12
+# YOUR CODE HERE
+```
+
+**Question 3C:** Do you reject or fail to reject the claim that the median height is 12 feet at $\alpha = 0.05$?
+
+> *Write your answer here...*
+
+
+
+# Part 4: Categorical Relationships (Chi-Squared Tests)
+
+### Activity 4A: Chi-Squared Test of Independence
+Do squirrels of different fur colors prefer different elevations (`Ground Plane` vs. `Above Ground`)?
+
+**Task 4A:**
+1. Build a two-way contingency table of `squirrels$Primary.Fur.Color` and `squirrels$Location` using `table()`.
+2. Visualize the proportions using a `barplot(..., beside = TRUE, legend = TRUE)`.
+3. Run `chisq.test()` on your contingency table and inspect the expected counts (`$expected`) to ensure all expected cell counts are $\ge 5$.
+
+```{r}
+# 1. Create contingency table
+fur_loc_table <- table(squirrelsPrimary.Fur.Color, squirrelsLocation)
+fur_loc_table
+
+# 2. Plot barplot of the contingency table
+# YOUR CODE HERE
+
+# 3. Run Chi-squared test of independence and check expected counts
+# YOUR CODE HERE
+```
+
+**Question 4A:** Is there a statistically significant association between primary fur color and location (Ground Plane vs. Above Ground)?
+
+> *Write your answer here...*
+
+
+
+### Activity 4B: Chi-Squared Goodness-of-Fit Test
+Historically, ecologists estimated that Central Park's squirrel population consisted of **80% Gray, 15% Cinnamon, and 5% Black** squirrels.
+
+**Task 4B:** Extract the observed frequency counts of `Primary.Fur.Color` using `table()` (check the exact alphabetical order of the levels first!) and test whether the 2018 census counts match the `c(0.05, 0.15, 0.80)` theoretical proportions using `chisq.test(..., p = ...)`.
+
+```{r}
+# Check observed counts (note alphabetical order: Black, Cinnamon, Gray)
+obs_fur <- table(squirrels$Primary.Fur.Color)
+obs_fur
+
+# Run Chi-squared goodness-of-fit test with expected probabilities
+# YOUR CODE HERE
+```
+
+**Question 4B:** Does the 2018 squirrel population match the historical 80/15/5 color distribution? Explain using your $\chi^2$ statistic and $p$-value.
+
+> *Write your answer here...*
+
+
+
+# Part 5: Correlation & Multilinear Regression
+
+Finally, let's examine whether spatial coordinates (`X` = Longitude, `Y` = Latitude) and `Hectare.Squirrel.Number` (the chronological sighting count within a hectare session) show any relationship with above-ground height (`Height.Feet`).
+
+**Task 5.1:** 
+1. Compute the correlation matrix (`cor()`) between `Height.Feet`, `X`, `Y`, and `Hectare.Squirrel.Number` in `above_ground`.
+2. Fit a multilinear regression model predicting `Height.Feet` from `X`, `Y`, and `Hectare.Squirrel.Number` using `lm()`.
+3. Inspect `summary()` and the 4 diagnostic plots (`plot(model)`).
+
+```{r}
+# 1. Compute correlation matrix for numeric variables
+num_vars <- above_ground[, c("Height.Feet", "X", "Y", "Hectare.Squirrel.Number")]
+# YOUR CODE HERE: cor(...)
+
+# 2. Fit multilinear regression model
+# YOUR CODE HERE: mlm <- lm(...)
+
+# 3. Inspect summary() and diagnostic plots plot()
+# YOUR CODE HERE
+```
+
+**Question 5.1:** 
+* Look at the correlation matrix: Is there any strong correlation (multicollinearity) between `X` and `Y`? *(Hint: Central Park runs diagonally from southwest to northeast!)*
+* Look at $R^2$, the individual predictor $p$-values, and the Normal Q-Q plot of residuals: Is this a useful predictive model for squirrel climbing height, or should we reject it just like our weak ESS regression model?
+
+> *Write your answer here...*

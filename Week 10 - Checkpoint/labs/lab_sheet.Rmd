@@ -25,7 +25,7 @@ First, load the local CSV dataset using `read.csv()` and inspect its structure. 
 
 ```{r}
 # Load the dataset
-squirrels <- read.csv("2018_Central_Park_Squirrel_Census_-_Squirrel_Data.csv", sep = ",", na.strings = c("", "NA"))
+squirrels <- read.csv("2018_Central_Park_Squirrel_Census_-_Squirrel_Data_20261208.csv", sep = ",", na.strings = c("", "NA"))
 
 # Inspect structure and summary
 str(squirrels)
@@ -41,10 +41,10 @@ Run the chunk below to prepare clean variables for our analysis:
 
 ```{r}
 # Convert categorical variables to factors
-squirrelsShift <- as.factor(squirrelsShift)
-squirrelsAge <- as.factor(squirrelsAge)
-squirrelsPrimary.Fur.Color <- as.factor(squirrelsPrimary.Fur.Color)
-squirrelsLocation <- as.factor(squirrelsLocation)
+squirrelsShift <- as.factor(squirrels$Shift)
+squirrelsAge <- as.factor(squirrels$Age)
+squirrelsPrimary.Fur.Color <- as.factor(squirrels$Primary.Fur.Color)
+squirrelsLocation <- as.factor(squirrels$Location)
 
 # Create a clean numeric variable for Above-Ground Height (excluding "FALSE" ground sightings)
 above_ground <- squirrels[squirrels$Location == "Above Ground" & !is.na(squirrels$Above.Ground.Sighter.Measurement), ]
