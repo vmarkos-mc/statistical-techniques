@@ -1,0 +1,161 @@
+---
+title: "In class notes"
+author: "V. Markos"
+date: "2026-12-22"
+output: html_document
+---
+
+# A Frequentist Appoach
+
+Assume we want to estimate an unknown probability, in a Bernoulli experiment, i.e., tossing a coin which turns up $1$ with probability $p$ and $0$ with probability $1-p$. We might do as follows:
+
+
+```{r frequency}
+set.seed(1234567891)
+p <- runif(1) # This is our unknown random probability
+
+N <- 1000
+results <- c(0, 1)
+# So, with probability p we get 1 and with probability 1-p we get 0.
+probs <- c(1 - p, p)
+tosses <- sample(results, size = N, replace = TRUE, prob = probs)
+
+# seq_along(tosses) == seq(1, length(tosses), 1)
+current_p <- cumsum(tosses) / seq_along(tosses)
+
+plot(
+  1:N,
+  current_p,
+  col = 'coral',
+  main = 'A frequentist way to estimate probabilities',
+  xlab = '# of trials',
+  ylab = 'Probability',
+  type = "l",
+  lwd = 2,
+)
+abline(a = p, b = 0, col = 'turquoise', lty = 2, lwd = 2)
+grid()
+```
+
+# A Reminder on Conditional Proabilities
+
+We define the probability of an event A given B (i.e., knowning that B holds) as:
+
+$$P(A\mid B)=\frac{P(A\cap B)}{P(B)}.$$
+
+Then, we also have:
+
+$$P(B\mid A)=\frac{P(B\cap A)}{P(A)}.$$
+
+We can also infer that:
+
+$$P(A\cap B)= P(B\mid A)P(A).$$
+
+So, substituting to the first one, we get **Bayes' Theorem:**
+
+$$\boxed{P(A\mid B)=\frac{P(B\mid A)P(A)}{P(B)}.}$$
+
+# A Simple Bayesian Simulation
+
+So, assume that, as before, we have this unknown parameter, $p$ (so, $\theta=p$, in the slides lingo) and we are trying to estimate it the Bayes way. To begin with, we know that $p\in[0,1]$. So, in the absence of any information about the probability, we might assume that $p$ is normally distributed, i.e., that $p\sim Unif(0,1)$. So, in our case, we assume that:
+
+$$p(\theta)=\begin{cases}1 & \theta\in[0,1]\\0 & \text{otherwise}\end{cases}$$
+
+Now, we would like to estimate from our samples the likelihood probability:
+
+$$p({\rm Data}\mid \theta).$$
+
+So, for example, we toss our coin a few times, say, $n=1000$ times, and we get some results. What is the chance that we observe those results, given that $p=\theta$, i.e., that the coin yields $1$ with probability $\theta$? Given $\theta$, the total number of successes follows a Binomial distribution, $Binomial(n, \theta)$. So, we can compute this probability, $p({\rm Data}\mid \theta)$ using the known formula for the binomial distribution:
+
+$$p(\text{$y$ successes (1's)}\mid\theta)=\binom{n}{y}p^y(1-p)^{n-y}.$$
+
+So, after we have actually computed both $p({\rm Data}\mid \theta)$ and $p(\theta)$, we should then normalise them, by computing the corresponding integral:
+
+$$\int p({\rm Data}\mid \theta)p(\theta)d\theta.$$
+
+However, instead of that, we can just perform a *grid simulation*, i.e., we split the domain (support) of $\theta$ into small parts and then compute probabilities in those, essentially approximating the underlying curve. So, for example, starting with a first Bayesian experiment:
+
+```{r bayes step 1}
+GRID_LENGTH <- 100 # Number of estimates for our theta grid
+theta_values <- seq(0, 1-1/GRID_LENGTH, 1/GRID_LENGTH)
+theta_probs <- rep(1, GRID_LENGTH)
+plot(theta_values, theta_probs, type='l')
+
+# Let us sample some fresh data
+sample_size <- 100
+tosses <- sample(results, size = sample_size, replace = TRUE, prob = probs)
+n_ones <- sum(tosses)
+
+# Next, we compute the corresponding likelihoods
+for (i in seq_along(theta_values)) {
+  theta <- theta_values[i]
+  likelihood <- dbinom(n_ones, size = sample_size, prob = theta)
+  # posterior = likelihood * prior
+  theta_probs[i] <- likelihood * theta_probs[i]
+}
+theta_probs <- theta_probs / sum(theta_probs)
+
+
+plot(theta_values, theta_probs, type='l')
+```
+
+So, here, even after observing just 100 samples, we ended up with a distribution for $theta$ surrounding most of its "probability mass" around some value close to $0.5$. Repeating the above, will further polish our estimate for the unknown parameter.
+
+## A Second Step on Bayes' Road
+
+First, let's wrap the previous process in a function:
+
+```{r bayes function}
+bayes_update <- function(tosses, priors) {
+  GRID_LENGTH = length(priors)
+  theta_values <- seq(0, 1-1/GRID_LENGTH, 1/GRID_LENGTH)
+  
+  n_ones <- sum(tosses)
+
+  posteriors <- rep(0, GRID_LENGTH)
+  for (i in seq_along(theta_values)) {
+    theta <- theta_values[i]
+    likelihood <- dbinom(n_ones, size = sample_size, prob = theta)
+    # posterior = likelihood * prior
+    posteriors[i] <- likelihood * priors[i]
+  }
+  # R's implicit return just returns the last value computed.
+  return(posteriors / sum(posteriors))
+}
+```
+
+Now, let's start fresh and observe a small sample of size 10:
+
+```{r}
+GRID_LENGTH <- 100 # Number of estimates for our theta grid
+theta_values <- seq(0, 1-1/GRID_LENGTH, 1/GRID_LENGTH)
+theta_probs <- rep(1, GRID_LENGTH)
+plot(theta_values, theta_probs, type='l')
+
+# Make a few observations
+sample_size <- 10
+tosses <- sample(results, size = sample_size, replace = TRUE, prob = probs)
+posteriors <- bayes_update(tosses, theta_probs)
+plot(theta_values, posteriors, type='l')
+```
+
+What we see here is a probability distribution a bit negatively skewed. So, we might then try to provide to it a second sample of size, say, 10:
+
+```{r}
+sample_size <- 10
+tosses <- sample(results, size = sample_size, replace = TRUE, prob = probs)
+new_posteriors <- bayes_update(tosses, posteriors)
+plot(theta_values, posteriors, type='l', col = 'coral', lwd=2, ylim=c(0, 0.040))
+lines(theta_values, new_posteriors, col='steelblue', lwd=2)
+```
+
+Then, assume we observe a few more points:
+
+```{r}
+sample_size <- 13
+tosses <- sample(results, size = sample_size, replace = TRUE, prob = probs)
+newer_posteriors <- bayes_update(tosses, new_posteriors)
+plot(theta_values, posteriors, type='l', col = 'coral', lwd=2, ylim=c(0, 0.050))
+lines(theta_values, new_posteriors, col='steelblue', lwd=2)
+lines(theta_values, newer_posteriors, col='darkred', lwd=2)
+```
