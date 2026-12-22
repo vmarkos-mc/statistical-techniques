@@ -1,0 +1,148 @@
+---
+title: "Statistical Techniques: Introduction to Bayesian Inference"
+author: "Student Name"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_depth: 2
+---
+
+# Introduction & Objectives
+
+In our previous labs, we checked normality (`shapiro.test()`, `qqnorm()`), ran classical parametric and non-parametric tests (`t.test()`, `wilcox.test()`, `chisq.test()`), and fitted linear models (`lm()`). In this lab, you will use **Base R** (no extra packages required) to:
+
+1. Compute posterior probabilities for discrete hypotheses using Bayes' theorem.
+2. Update a continuous proportion θ using the conjugate Beta–Binomial model on the **2018 Central Park Squirrel Census** dataset.
+3. Compare Bayesian **credible intervals** with classical **confidence intervals** and test sensitivity to the choice of prior.
+4. Implement **grid approximation** for a continuous mean parameter.
+
+# Part 1: Discrete Belief Updating (Warm-Up)
+
+Suppose an urban ecologist checks whether a newly surveyed park block has a **high** rate of Gray squirrels (θ = 0.80, matching the historical benchmark) or a **moderate** rate (θ = 0.55).
+
+Before walking into the block, the ecologist assigns prior beliefs:
+
+* \(P(H_{\text{high}}) = 0.60\)
+* \(P(H_{\text{mod}}) = 0.40\)
+
+During a quick survey of n = 10 squirrels, k = 6 are Gray.
+
+**Task 1.1:** Use `dbinom()` to compute the likelihood of observing k = 6 out of n = 10 under each hypothesis, then apply Bayes' theorem to find the posterior probabilities.
+
+```{r}
+theta_vals <- c(high = 0.80, mod = 0.55)
+prior <- c(high = 0.60, mod = 0.40)
+
+# 1. Compute binomial likelihood P(k = 6 | n = 10, theta)
+# YOUR CODE HERE: lik <- dbinom(...)
+
+# 2. Compute unnormalised posterior and normalise so probabilities sum to 1
+# YOUR CODE HERE: unnorm <- ...
+# YOUR CODE HERE: post <- ...
+```
+
+**Question 1.1:** Which hypothesis is more plausible *after* observing 6 Gray squirrels out of 10, and how did the ecologist's belief shift relative to the prior?
+
+> *Write your answer here...*
+
+# Part 2: Beta–Binomial Updating on the Squirrel Census
+
+Load the cleaned 2018 Central Park Squirrel Census file used in our revision lab.
+
+```{r}
+squirrels <- read.csv(
+  "2018_Central_Park_Squirrel_Census_-_Squirrel_Data_20261208.csv",
+  sep = ",",
+  na.strings = c("", "NA")
+)
+fur <- as.factor(squirrels$Primary.Fur.Color)
+fur_clean <- fur[!is.na(fur)]
+
+k_gray <- sum(fur_clean == "Gray")
+n_total <- length(fur_clean)
+c(k_gray = k_gray, n_total = n_total, sample_prop = k_gray / n_total)
+```
+
+In our revision lab, we ran a classical goodness-of-fit test against the historical **80% Gray** benchmark. Now let θ be the true proportion of Gray squirrels in Central Park.
+
+**Task 2.1 (Small pilot sample vs. full census):**
+
+1. Take only the first 25 non-missing sightings (`fur_pilot <- fur_clean[1:25]`) and count `k_pilot <- sum(fur_pilot == "Gray")`.
+2. Encode the historical 80% belief as a moderately informative prior: Beta(α₀ = 16, β₀ = 4) (prior mean = 16 / 20 = 0.80).
+3. Compute the posterior parameters (α₁, β₁) for both the pilot sample (n = 25) and the full census (`n_total`).
+4. Plot the prior density (`dbeta()`), pilot posterior, and full-census posterior on `[0.5, 1.0]` using `curve(..., add = TRUE)`.
+
+```{r}
+fur_pilot <- fur_clean[1:25]
+k_pilot <- sum(fur_pilot == "Gray")
+
+alpha_0 <- 16
+beta_0 <- 4
+
+# YOUR CODE HERE: compute posterior alpha and beta for pilot and full dataset
+# YOUR CODE HERE: plot prior, pilot posterior, and full posterior with curve()
+```
+
+**Question 2.1:** How does the spread (uncertainty) of the posterior change from the prior to the n = 25 pilot sample, and then to the full census?
+
+> *Write your answer here...*
+
+# Part 3: Credible Intervals vs. Classical Intervals & Prior Sensitivity
+
+**Task 3.1:**
+
+1. Using `qbeta(c(0.025, 0.975), shape1, shape2)`, compute the 95% equal-tailed Bayesian credible interval for θ on the full census under three different priors:
+   * Flat prior: Beta(1, 1)
+   * Historical 80% prior: Beta(16, 4)
+   * Skeptical 50% prior: Beta(10, 10)
+2. Compute the direct posterior probability \(P(\theta > 0.80 \mid \text{Data})\) under each prior using `1 - pbeta(0.80, shape1, shape2)`.
+3. Run `prop.test(k_gray, n_total, p = 0.80)` to view the classical 95% confidence interval and p-value side by side.
+
+```{r}
+# YOUR CODE HERE: 95% credible intervals and P(theta > 0.80 | Data) for all 3 priors
+# YOUR CODE HERE: prop.test(k_gray, n_total, p = 0.80)
+```
+
+**Question 3.1:**
+
+* Why do all three priors produce nearly identical 95% credible intervals on the full census?
+* State in plain words the difference between interpreting the 95% credible interval and interpreting the 95% confidence interval from `prop.test()`.
+
+> *Write your answer here...*
+
+# Part 4 (Challenge): Grid Approximation for Above-Ground Height
+
+Conjugate formulas are not always available. When data are modelled without a closed-form conjugate update, we can evaluate Bayes' theorem on a fine grid of candidate parameter values.
+
+Using the cleaned above-ground squirrel heights (`above_ground$Height.Feet`) from the revision lab, assume for this exercise that the log-transformed heights \(y_i = \log(\text{Height.Feet}_i)\) follow \(\mathcal{N}(\mu, \sigma^2)\) with known standard deviation σ = sd(y).
+
+**Task 4.1:**
+
+1. Create `y <- log(above_ground$Height.Feet[above_ground$Height.Feet > 0])` and check its histogram (`hist(y)`).
+2. Define a grid of 500 candidate values for μ: `mu_grid <- seq(1.5, 3.5, length.out = 500)`.
+3. Set a weakly informative prior \(\mu \sim \mathcal{N}(2.5, 0.5^2)\) using `dnorm(mu_grid, mean = 2.5, sd = 0.5)`.
+4. For each `mu` in `mu_grid`, compute the **log-likelihood** `sum(dnorm(y, mean = mu, sd = sd(y), log = TRUE))` (summing logs prevents numerical underflow to `0`).
+5. Add the log-prior to the log-likelihood, subtract `max(log_post)` for numerical stability, exponentiate with `exp()`, and divide by `sum()` to obtain discrete posterior weights.
+6. Compute the posterior mean `sum(mu_grid * post_weights)` and compare it to `mean(y)` and `t.test(y)$conf.int`.
+
+```{r}
+above_ground <- squirrels[
+  squirrels$Location == "Above Ground" &
+    !is.na(squirrels$Above.Ground.Sighter.Measurement),
+]
+above_ground$Height.Feet <- as.numeric(above_ground$Above.Ground.Sighter.Measurement)
+above_ground <- above_ground[
+  !is.na(above_ground$Height.Feet) & above_ground$Height.Feet > 0,
+]
+
+y <- log(above_ground$Height.Feet)
+mu_grid <- seq(1.5, 3.5, length.out = 500)
+
+# YOUR CODE HERE: log-prior, log-likelihood loop/sapply, normalised posterior weights
+# YOUR CODE HERE: plot mu_grid vs post_weights (type = "l") and compare with t.test(y)
+```
+
+**Question 4.1:** Why do we add log-probabilities and subtract `max(log_post)` before calling `exp()` instead of multiplying raw `dnorm()` values directly?
+
+> *Write your answer here...*

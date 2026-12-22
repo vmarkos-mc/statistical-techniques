@@ -1,0 +1,350 @@
+% !TeX TS-program = xelatex
+\documentclass[aspectratio=169, 12pt, xcolor=table]{beamer}
+\usefonttheme{professionalfonts}
+\usefonttheme{serif}
+\usepackage[T1]{fontenc}
+\usepackage{fontspec-xetex}
+
+\usepackage{booktabs}
+\usepackage{listings}
+\usepackage{subcaption}
+
+\usepackage{siunitx-v2}
+
+\setmainfont{Lato}
+
+%\PassOptionsToPackage[more=table]{xcolor}
+
+% Local configuration
+\renewcommand{\figurename}{}
+\DeclareCaptionFormat{custom}
+{%
+	\tiny #3
+}
+\captionsetup{format=custom}
+
+% Title stuff
+\title{Statistical Methods}
+\subtitle{Bayesian Inference}
+\date{Week 11}
+\author{Vassilis Markos, Mediterranean College}
+
+\usetheme{streamline}
+%\usepackage{/theme/beamerthemestreamline}
+
+% Local Commands
+\newcommand{\ohref}[1]{\href{#1}{\texttt{#1}}}
+\def\sms#1{\smsgo#1\relax}
+\def\smsgo#1.#2\relax{#1.{\scriptsize #2}}
+
+\newcommand{\abs}[1]{{\left|{#1}\right|}}
+
+% Code listings
+
+\definecolor{codegreen}{rgb}{0,0.6,0}
+\definecolor{codegray}{rgb}{0.5,0.5,0.5}
+\definecolor{codepurple}{rgb}{0.58,0,0.82}
+\definecolor{backcolour}{rgb}{0.95,0.95,0.92}
+
+\lstdefinestyle{mystyle}{
+	backgroundcolor=\color{backcolour},   
+	commentstyle=\color{codegreen},
+	keywordstyle=\color{magenta},
+	numberstyle=\tiny\color{codegray},
+	stringstyle=\color{codepurple},
+	basicstyle=\ttfamily\footnotesize,
+	breakatwhitespace=false,         
+	breaklines=true,                 
+	captionpos=b,                    
+	keepspaces=true,                 
+	numbers=left,                    
+	numbersep=5pt,                  
+	showspaces=false,                
+	showstringspaces=false,
+	showtabs=false,                  
+	tabsize=2
+}
+
+\lstset{style=mystyle}
+
+\begin{document}
+	
+	\begin{frame}
+		\titlepage
+	\end{frame}
+	
+	\begin{frame}{Contents}
+		\begin{enumerate}
+			\item Two Ways to Think About Probability
+			\item Bayes' Theorem: Prior, Likelihood, Posterior
+			\item Classical (Frequentist) vs.\ Bayesian Inference
+			\item A Worked Example in Base R (Conjugate Beta--Binomial)
+			\item Credible Intervals vs.\ Confidence Intervals
+		\end{enumerate}
+	\end{frame}
+	
+	\begin{frame}{What Does Probability Actually Mean?}
+		\begin{itemize}
+			\item \textbf{Classical (Frequentist) view:} Probability is the \textbf{long-run relative frequency} of an event if you repeat the exact same random experiment infinitely many times.
+			\item \textbf{Bayesian view:} Probability measures a \textbf{degree of belief} (plausibility) about a statement or parameter given what you currently know.
+			\item Because parameters (like a true mean $\mu$ or true proportion $\theta$) are unknown to us, a Bayesian treats them as \textbf{random variables} with their own probability distributions.
+		\end{itemize}
+	\end{frame}
+	
+	\begin{frame}{Bayes' Theorem}
+		\[
+		P(\theta \mid \text{Data})
+		= \frac{P(\text{Data} \mid \theta)\, P(\theta)}{P(\text{Data})}
+		\propto P(\text{Data} \mid \theta)\, P(\theta)
+		\]
+		\begin{itemize}
+			\item \textbf{Prior $P(\theta)$:} Your belief about $\theta$ \emph{before} seeing the new sample.
+			\item \textbf{Likelihood $P(\text{Data} \mid \theta)$:} How probable the observed data are for each candidate value of $\theta$.
+			\item \textbf{Marginal Likelihood $P(\text{Data})$:} A normalising constant ensuring the posterior sums or integrates to $1$.
+			\item \textbf{Posterior $P(\theta \mid \text{Data})$:} Your updated belief about $\theta$ \emph{after} combining prior knowledge with the observed data.
+		\end{itemize}
+	\end{frame}
+	
+	\begin{frame}{Classical vs.\ Bayesian Inference}
+		\begin{scriptsize}
+		\begin{tabular}{p{0.23\textwidth} p{0.34\textwidth} p{0.34\textwidth}}
+			\toprule
+			\textbf{Feature} & \textbf{Classical (Frequentist)} & \textbf{Bayesian} \\\midrule
+			Meaning of probability & Long-run frequency in repeated trials & Degree of belief given current evidence \\
+			Unknown parameter $\theta$ & Fixed, unknown constant & Uncertain quantity with a distribution \\
+			Data & Random across hypothetical repeats & Fixed once observed \\
+			Role of prior knowledge & Informal (used when choosing tests/hypotheses) & Explicit mathematical prior $P(\theta)$ \\
+			Interval estimate & \textbf{95\% Confidence Interval:} 95\% of repeated intervals cover fixed $\theta$ & \textbf{95\% Credible Interval:} 95\% probability that $\theta$ lies inside this interval \\
+			Hypothesis evaluation & $p$-value: $P(\text{data as/more extreme} \mid H_0)$ & Direct posterior probability, e.g.\ $P(\theta > 0.5 \mid \text{Data})$ \\\bottomrule
+		\end{tabular}
+		\end{scriptsize}
+	\end{frame}
+	
+	\begin{frame}{Why Not Just Use $p$-values?}
+		\begin{itemize}
+			\item In our earlier \texttt{t.test()} and \texttt{wilcox.test()} sessions, the $p$-value told us how surprising our data would be \textbf{assuming $H_0$ is true}.
+			\item A common misinterpretation is reading $p = 0.03$ as \emph{``there is a 3\% chance $H_0$ is true.''} Classical tests cannot compute that probability directly.
+			\item Bayesian inference answers the direct question: \emph{``Given the data I just collected and my prior knowledge, how plausible is each value of $\theta$?''}
+		\end{itemize}
+	\end{frame}
+	
+	\begin{frame}{Updating Proportions --- The Beta--Binomial Shortcut}
+		\begin{itemize}
+			\item Suppose $\theta \in [0, 1]$ is the true proportion of a category.
+			\item Start with a \textbf{Beta prior}: $\theta \sim \text{Beta}(\alpha_0, \beta_0)$, where $\alpha_0$ acts like prior ``successes'' and $\beta_0$ acts like prior ``failures'' (so $\text{Beta}(1, 1)$ is flat/uniform).
+			\item Observe $k$ successes out of $n$ trials. The posterior is then another Beta distribution:
+			\[
+			\theta \mid k, n \sim \text{Beta}(\alpha_0 + k, \; \beta_0 + n - k)
+			\]
+			\item \textbf{Posterior mean:} $\dfrac{\alpha_0 + k}{\alpha_0 + \beta_0 + n}$ --- a weighted average of your prior mean and the sample proportion $k/n$.
+		\end{itemize}
+	\end{frame}
+
+	\begin{frame}{The Beta Distribution Family}
+		\begin{figure}
+		\centering
+		\begin{tikzpicture}[xscale=7.6, yscale=0.82, >=stealth]
+			% Axes
+			\draw[->] (0,0) -- (1.06,0) node[below] {\tiny$\theta$};
+			\draw[->] (0,0) -- (0,5.15) node[left] {\tiny$p(\theta)$};
+			
+			% Ticks
+			\foreach \x in {0, 0.2, 0.4, 0.6, 0.8, 1.0} {
+				\draw (\x, 0.08) -- (\x, -0.08) node[below] {\scriptsize \x};
+			}
+			\foreach \y in {1, 2, 3, 4} {
+				\draw (0.012, \y) -- (-0.012, \y) node[left] {\scriptsize \y};
+			}
+			
+			% Beta(1, 1): flat / uniform
+			\draw[thick, gray, dashed] (0,1) -- (1,1);
+			
+			% Beta(2, 2): gentle belief around 0.5
+			\draw[thick, blue!75!black] plot[smooth] coordinates {
+				(0.000,0.000) (0.050,0.285) (0.100,0.540) (0.150,0.765) (0.200,0.960)
+				(0.250,1.125) (0.300,1.260) (0.350,1.365) (0.400,1.440) (0.450,1.485)
+				(0.500,1.500) (0.550,1.485) (0.600,1.440) (0.650,1.365) (0.700,1.260)
+				(0.750,1.125) (0.800,0.960) (0.850,0.765) (0.900,0.540) (0.950,0.285)
+				(1.000,0.000)
+			};
+			
+			% Beta(10, 10): stronger belief around 0.5
+			\draw[thick, teal!80!black] plot[smooth] coordinates {
+				(0.000,0.000) (0.100,0.000) (0.150,0.008) (0.200,0.063) (0.250,0.265)
+				(0.300,0.734) (0.350,1.508) (0.400,2.440) (0.450,3.219) (0.475,3.445)
+				(0.500,3.524) (0.525,3.445) (0.550,3.219) (0.600,2.440) (0.650,1.508)
+				(0.700,0.734) (0.750,0.265) (0.800,0.063) (0.850,0.008) (0.900,0.000)
+				(1.000,0.000)
+			};
+			
+			% Beta(16, 4): skewed belief centred at 0.80
+			\draw[thick, orange!85!black] plot[smooth] coordinates {
+				(0.000,0.000) (0.350,0.001) (0.400,0.004) (0.450,0.016) (0.500,0.059)
+				(0.550,0.180) (0.600,0.467) (0.650,1.038) (0.700,1.987) (0.725,2.591)
+				(0.750,3.237) (0.775,3.859) (0.800,4.364) (0.825,4.638) (0.850,4.571)
+				(0.875,4.086) (0.900,3.192) (0.925,2.031) (0.950,0.898) (0.975,0.166)
+				(1.000,0.000)
+			};
+			
+			% Legend
+			\node[anchor=north west, align=left, font=\tiny,
+			draw=none, fill=gray!8, rounded corners, inner sep=4pt] at (0.02, 5.30) {
+				\textcolor{gray}{\rule{1.2em}{0.9pt}} $\text{Beta}(1,1)$: completely flat\\[2pt]
+				\textcolor{blue!75!black}{\rule{1.2em}{0.9pt}} $\text{Beta}(2,2)$: weak, centred at $0.5$\\[2pt]
+				\textcolor{teal!80!black}{\rule{1.2em}{0.9pt}} $\text{Beta}(10,10)$: sharper at $0.5$\\[2pt]
+				\textcolor{orange!85!black}{\rule{1.2em}{0.9pt}} $\text{Beta}(16,4)$: mean $0.8$ (skewed)
+			};
+		\end{tikzpicture}
+		\caption{Larger $\alpha + \beta$ acts like more prior observations, narrowing your belief over $\theta \in [0, 1]$.}
+		\end{figure}
+	\end{frame}
+	
+	\begin{frame}{The Binomial Distribution ($n = 10$ Trials)}
+		\begin{figure}
+		\centering
+		\begin{tikzpicture}[xscale=0.72, yscale=11.0, >=stealth]
+			% Axes
+			\draw[->] (-0.6,0) -- (10.7,0) node[pos=1.05, below] {\tiny $k$ successes};
+			\draw[->] (-0.6,0) -- (-0.6,0.355) node[left] {\tiny$P(K = k \mid n=10, \theta)$};
+			
+			% Ticks
+			\foreach \k in {0, 1, ..., 10} {
+				\draw (\k, 0.005) -- (\k, -0.005) node[below] {\scriptsize \k};
+			}
+			\foreach \y in {0.1, 0.2, 0.3} {
+				\draw (-0.50, \y) -- (-0.70, \y) node[left] {\scriptsize \y};
+			}
+			
+			% Bin(10, 0.2) bars shifted left
+			\foreach \k/\p in {
+				0/0.1074, 1/0.2684, 2/0.3020, 3/0.2013, 4/0.0881,
+				5/0.0264, 6/0.0055, 7/0.0008, 8/0.0001
+			} {
+				\fill[blue!70!black, opacity=0.8] (\k - 0.30, 0) rectangle (\k - 0.11, \p);
+			}
+			
+			% Bin(10, 0.5) bars centred
+			\foreach \k/\p in {
+				0/0.0010, 1/0.0098, 2/0.0439, 3/0.1172, 4/0.2051,
+				5/0.2461, 6/0.2051, 7/0.1172, 8/0.0439, 9/0.0098, 10/0.0010
+			} {
+				\fill[teal!75!black, opacity=0.8] (\k - 0.095, 0) rectangle (\k + 0.095, \p);
+			}
+			
+			% Bin(10, 0.8) bars shifted right
+			\foreach \k/\p in {
+				2/0.0001, 3/0.0008, 4/0.0055, 5/0.0264, 6/0.0881,
+				7/0.2013, 8/0.3020, 9/0.2684, 10/0.1074
+			} {
+				\fill[orange!85!black, opacity=0.85] (\k + 0.11, 0) rectangle (\k + 0.30, \p);
+			}
+			
+			% Legend
+			\node[anchor=north, align=left, font=\tiny,
+			draw=none, fill=gray!8, rounded corners, inner sep=4pt] at (5.0, 0.352) {
+				\textcolor{blue!70!black}{\rule{0.8em}{0.6em}} $\theta = 0.2$ (mean $2$) \quad
+				\textcolor{teal!75!black}{\rule{0.8em}{0.6em}} $\theta = 0.5$ (mean $5$) \quad
+				\textcolor{orange!85!black}{\rule{0.8em}{0.6em}} $\theta = 0.8$ (mean $8$)
+			};
+		\end{tikzpicture}
+		\caption{For a \emph{fixed} $\theta$, Binomial gives probabilities over counts $k \in \{0, \dots, n\}$; once $k$ is observed, reading across $\theta$ gives the \textbf{likelihood}.}
+		\end{figure}
+	\end{frame}
+	
+	
+	\begin{frame}{Prior $\times$ Likelihood $\to$ Posterior}
+		\begin{figure}
+		\centering
+		\begin{tikzpicture}[xscale=7.6, yscale=0.76, >=stealth]
+			% Axes
+			\draw[->] (0,0) -- (1.06,0) node[below] {\tiny$\theta$};
+			\draw[->] (0,0) -- (0,5.55) node[left] {\tiny Density};
+			
+			% Ticks
+			\foreach \x in {0, 0.2, 0.4, 0.6, 0.8, 1.0} {
+				\draw (\x, 0.09) -- (\x, -0.09) node[below] {\scriptsize \x};
+			}
+			\foreach \y in {1, 2, 3, 4, 5} {
+				\draw (0.012, \y) -- (-0.012, \y) node[left] {\scriptsize \y};
+			}
+			
+			% Scaled Likelihood for k = 6, n = 10: Beta(7, 5), mode = 0.60
+			\draw[thick, blue!75!black, dashed] plot[smooth] coordinates {
+				(0.000,0.000) (0.100,0.002) (0.125,0.005) (0.150,0.014) (0.175,0.031)
+				(0.200,0.061) (0.225,0.108) (0.250,0.178) (0.275,0.276) (0.300,0.404)
+				(0.325,0.565) (0.350,0.758) (0.375,0.980) (0.400,1.226) (0.425,1.488)
+				(0.450,1.755) (0.475,2.016) (0.500,2.256) (0.525,2.462) (0.550,2.622)
+				(0.575,2.724) (0.600,2.759) (0.625,2.723) (0.650,2.614) (0.675,2.438)
+				(0.700,2.201) (0.725,1.919) (0.750,1.606) (0.775,1.283) (0.800,0.969)
+				(0.825,0.683) (0.850,0.441) (0.875,0.253) (0.900,0.123) (0.925,0.046)
+				(0.950,0.011) (1.000,0.000)
+			};
+			
+			% Prior: Beta(16, 4), mean = 0.800
+			\draw[thick, orange!85!black] plot[smooth] coordinates {
+				(0.000,0.000) (0.375,0.002) (0.400,0.004) (0.425,0.008) (0.450,0.016)
+				(0.475,0.032) (0.500,0.059) (0.525,0.105) (0.550,0.180) (0.575,0.296)
+				(0.600,0.467) (0.625,0.709) (0.650,1.038) (0.675,1.464) (0.700,1.987)
+				(0.725,2.591) (0.750,3.237) (0.775,3.859) (0.800,4.364) (0.825,4.638)
+				(0.850,4.571) (0.875,4.086) (0.900,3.192) (0.925,2.031) (0.950,0.898)
+				(0.975,0.166) (1.000,0.000)
+			};
+			
+			% Posterior: Beta(22, 8), mean = 0.733
+			\draw[very thick, teal!80!black] plot[smooth] coordinates {
+				(0.000,0.000) (0.375,0.001) (0.400,0.004) (0.425,0.011) (0.450,0.027)
+				(0.475,0.061) (0.500,0.128) (0.525,0.249) (0.550,0.453) (0.575,0.772)
+				(0.600,1.234) (0.625,1.851) (0.650,2.603) (0.675,3.422) (0.700,4.194)
+				(0.725,4.766) (0.750,4.985) (0.775,4.747) (0.800,4.054) (0.825,3.038)
+				(0.850,1.933) (0.875,0.992) (0.900,0.376) (0.925,0.089) (0.950,0.009)
+				(1.000,0.000)
+			};
+			
+			% Mean markers on x-axis
+			\draw[dotted, thick, orange!85!black] (0.800, 0) -- (0.800, 4.364);
+			\draw[dotted, thick, teal!80!black] (0.733, 0) -- (0.733, 4.850);
+			
+			% Legend
+			\node[anchor=north west, align=left, font=\tiny,
+			draw=none, fill=gray!8, rounded corners, inner sep=2pt] at (0.02, 5.35) {
+				\textcolor{orange!85!black}{\rule{1.2em}{0.9pt}} Prior $\text{Beta}(16,4)$: mean $0.800$\\[2pt]
+				\textcolor{blue!75!black}{\rule{0.5em}{0.9pt}\hspace{0.2em}\rule{0.5em}{0.9pt}} Scaled likelihood ($k=6,\, n=10$): mode $0.600$\\[2pt]
+				\textcolor{teal!80!black}{\rule{1.2em}{1.3pt}} Posterior $\text{Beta}(22,8)$: mean $0.733$
+			};
+		\end{tikzpicture}
+		\caption{The data ($6/10 = 0.60$) pull the posterior mean down from $0.800$ to $0.733$ while sharpening the peak.}
+		\end{figure}
+	\end{frame}
+	
+	
+	
+	\begin{frame}{What Happens as Sample Size $n$ Grows?}
+		\begin{itemize}
+			\item When $n$ is \textbf{small}, the prior pulls the posterior strongly toward your initial belief.
+			\item When $n$ is \textbf{large} (like thousands of field sightings in the Central Park Squirrel Census), the likelihood dominates and two people with different reasonable priors arrive at nearly identical posteriors.
+			\item \alert{Caution:} Never assign zero prior probability ($0$) to a possible outcome --- no amount of data can update $0$ via multiplication.
+		\end{itemize}
+	\end{frame}
+	
+	\begin{frame}{Picking Your Weapons}
+		\begin{itemize}
+			\item \textbf{Same core goal, two lenses:} Both classical and Bayesian methods quantify uncertainty from finite samples --- classical tests track long-run error rates across repeats, while Bayesian inference updates plausibility over parameters directly.
+			\item \textbf{When assumptions and sample size guide the tool:}
+			\begin{itemize}
+				\item Normal data (or large $n$) $\to$ parametric tests (\texttt{t.test()}, \texttt{aov()}, \texttt{lm()}).
+				\item Skewed data or small samples $\to$ rank-based non-parametric tests (\texttt{wilcox.test()}, \texttt{kruskal.test()}).
+				\item Explicit prior knowledge or direct parameter probabilities $\to$ Bayesian updating ($\text{Posterior} \propto \text{Likelihood} \times \text{Prior}$).
+			\end{itemize}
+		\end{itemize}
+	\end{frame}
+
+
+	\begin{frame}{Picking Your Weapons}
+		\begin{itemize}
+			\item \textbf{Big-sample convergence:} With thousands of sightings (as in the Central Park Squirrel Census), reasonable priors and classical estimates tell nearly the same story.
+			\item \textbf{Always look at the data first:} Histograms, Q--Q plots, and residual checks matter under every paradigm.
+		\end{itemize}
+	\end{frame}
+	
+
+\end{document}
